@@ -3,145 +3,230 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KEYBOARD QUEST</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タイピング・ダンジョン</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#17202b;color:white;font-family:sans-serif;text-align:center}
-h1{color:#ffe477;margin:12px}
-#game{width:min(94vw,700px);height:auto;border:4px solid #e9d58b;border-radius:12px;background:#7fbd70;display:block;margin:auto}
-#info{margin:8px;font-size:17px}
-#battle{display:none;background:#26384c;padding:14px;margin:10px auto;width:min(94vw,700px);border-radius:12px}
-#word{font-size:30px;color:#ffe477;margin:10px}
-input{font-size:22px;padding:10px;width:75%;border-radius:8px;border:2px solid #ffe477}
-button{font-size:18px;padding:10px 16px;margin:5px;border:0;border-radius:9px;background:#ffe477}
-#pad{margin:10px auto}
-#pad button{width:58px;height:48px}
-small{color:#d7e5f5}
+body{margin:0;background:#111827;color:#fff;font-family:system-ui,sans-serif;text-align:center}
+header{padding:15px;background:#202d45;border-bottom:3px solid #fbbf24}
+h1{margin:4px;font-size:27px;color:#facc15}
+main{max-width:850px;margin:auto;padding:14px}
+.panel{background:#24334d;border:2px solid #526783;border-radius:14px;padding:15px;margin:12px 0}
+#map{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;max-width:360px;margin:15px auto}
+.tile{background:#475569;border-radius:8px;padding:13px 3px;font-size:23px}
+.tile.done{background:#166534}
+.tile.current{background:#a16207;outline:3px solid #facc15}
+#hero{font-size:55px}
+#enemy{font-size:65px}
+input{font-size:22px;padding:12px;border-radius:8px;border:2px solid #facc15;width:min(100%,400px);text-align:center}
+button{font-size:17px;padding:11px 18px;border:0;border-radius:9px;background:#facc15;color:#222;font-weight:bold;margin:5px;cursor:pointer}
+button:disabled{opacity:.4}
+.small{color:#cbd5e1;font-size:14px}
+#message{min-height:28px;color:#fde68a;font-weight:bold}
+#battle,#choice,#gameover{display:none}
+.bar{height:13px;background:#475569;border-radius:20px;overflow:hidden;margin:6px}
+#hpbar{height:100%;background:#22c55e;width:100%}
+#enemybar{height:100%;background:#ef4444;width:100%}
 </style>
 </head>
 <body>
-<h1>⚔️ KEYBOARD QUEST ⚔️</h1>
-<div id="info">⭐ レベル <span id="lv">1</span>　💰 コイン <span id="coin">0</span>　❤️ HP <span id="hp">3</span></div>
-<canvas id="game" width="700" height="440"></canvas>
-<div id="battle">
-  <div>スライムがあらわれた！</div>
-  <div id="word"></div>
-  <small>ローマ字でも、ひらがなでも入力できるよ！</small><br><br>
-  <input id="answer" autocomplete="off" placeholder="ここに入力！">
-  <button id="attack">攻撃！</button>
-  <div id="message"></div>
+<header>
+<h1>⚔️ タイピング・ダンジョン ⚔️</h1>
+<div>文字を打って、迷宮の奥へ進め！</div>
+</header>
+<main>
+<div class="panel">
+<div>❤️ HP：<span id="hp">30</span> / 30　⭐ LV：<span id="lv">1</span>　EXP：<span id="xp">0</span></div>
+<div>🏆 討伐数：<span id="kills">0</span></div>
 </div>
-<div id="pad">
-  <button data-dir="up">▲</button><br>
-  <button data-dir="left">◀</button>
-  <button data-dir="down">▼</button>
-  <button data-dir="right">▶</button>
+
+<div id="explore">
+<div class="panel">
+<h2>🗺️ ダンジョン</h2>
+<div id="map"></div>
+<div id="hero">🧙</div>
+<p id="roomname">第1の部屋</p>
+<p id="message">冒険を始めよう！</p>
+<button onclick="move(-1)">⬅ 左へ</button>
+<button onclick="move(1)">右へ ➡</button>
 </div>
-<p><small>矢印キー / WASD / 十字キーで移動　敵に近づくとバトル！</small></p>
+</div>
+
+<div id="battle" class="panel">
+<h2>⚔️ モンスター出現！</h2>
+<div id="enemy">👾</div>
+<h3 id="enemyname">スライム</h3>
+<div>敵HP：<span id="ehp">10</span></div>
+<div class="bar"><div id="enemybar"></div></div>
+<p>次の言葉を入力して攻撃！</p>
+<h2 id="word" style="color:#facc15">りんご</h2>
+<p class="small" id="hint">入力例：ringo / りんご</p>
+<input id="answer" autocomplete="off" placeholder="ここに入力">
+<br>
+<button onclick="attack()">攻撃！</button>
+<p id="battlemsg"></p>
+</div>
+
+<div id="choice" class="panel">
+<h2>🎉 レベルアップ！</h2>
+<p>強化カードを1枚選ぼう！</p>
+<div id="cards"></div>
+</div>
+
+<div id="gameover" class="panel">
+<h2 id="endtitle">冒険終了</h2>
+<p id="endtext"></p>
+<button onclick="restart()">もう一度冒険する</button>
+</div>
+</main>
+
 <script>
-const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
-const player={x:350,y:220};
-let enemies=[{x:150,y:120},{x:540,y:120},{x:520,y:340},{x:180,y:340}];
-let keys={},battle=false,target=null,level=1,coins=0,hp=3;
 const words=[
- {kana:"りんご",answers:["ringo","rinngo"]},
- {kana:"ねこ",answers:["neko"]},
- {kana:"しゃしん",answers:["shashin","syasin","syashin","shasin"]},
- {kana:"ちゃ",answers:["cha","tya"]},
- {kana:"みず",answers:["mizu"]},
- {kana:"やま",answers:["yama"]},
- {kana:"あお",answers:["ao"]},
- {kana:"きょう",answers:["kyou","kyo","きょう"]}
+{w:"りんご",a:["ringo","rinngo","りんご"]},
+{w:"ねこ",a:["neko","ねこ"]},
+{w:"しゃしん",a:["shashin","syasin","しゃしん"]},
+{w:"ちゃ",a:["cha","tya","ちゃ"]},
+{w:"みず",a:["mizu","みず"]},
+{w:"やま",a:["yama","やま"]},
+{w:"きょう",a:["kyou","きょう"]},
+{w:"がっこう",a:["gakkou","がっこう"]},
+{w:"ちず",a:["chizu","tizu","ちず"]},
+{w:"でんしゃ",a:["densha","densya","でんしゃ"]}
 ];
-let currentWord=words[0];
-function updateInfo(){
- document.getElementById("lv").textContent=level;
- document.getElementById("coin").textContent=coins;
- document.getElementById("hp").textContent=hp;
+let room=0,hp=30,lv=1,xp=0,kills=0;
+let enemyHP=10,enemyMax=10,enemyWord=null,enemyName="",enemyIcon="";
+let busy=false,bonus=0,damage=5;
+const $=id=>document.getElementById(id);
+function update(){
+$("hp").textContent=hp;$("lv").textContent=lv;
+$("xp").textContent=xp;$("kills").textContent=kills;
 }
-function draw(){
- ctx.clearRect(0,0,700,440);
- ctx.fillStyle="#83c879";ctx.fillRect(0,0,700,440);
- ctx.fillStyle="#b5dc91";
- for(let x=20;x<700;x+=50)for(let y=20;y<440;y+=50){
-  ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();
- }
- // 道
- ctx.fillStyle="#d9c28b";ctx.fillRect(0,195,700,50);ctx.fillRect(325,0,50,440);
- // 木
- for(const [x,y] of [[70,70],[620,70],[70,370],[630,370],[270,80],[450,350]]){
-  ctx.fillStyle="#70452c";ctx.fillRect(x-5,y,10,24);
-  ctx.fillStyle="#247b3c";ctx.beginPath();ctx.arc(x,y,22,0,Math.PI*2);ctx.fill();
- }
- // 敵
- enemies.forEach(e=>{
-  ctx.fillStyle="#5c4edb";ctx.beginPath();ctx.arc(e.x,e.y,19,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle="white";ctx.fillRect(e.x-9,e.y-5,5,6);ctx.fillRect(e.x+5,e.y-5,5,6);
-  ctx.fillStyle="#222";ctx.fillRect(e.x-7,e.y-4,3,4);ctx.fillRect(e.x+7,e.y-4,3,4);
- });
- // プレイヤー
- ctx.fillStyle="#2657d8";ctx.fillRect(player.x-13,player.y-15,26,30);
- ctx.fillStyle="#ffd4a6";ctx.beginPath();ctx.arc(player.x,player.y-19,11,0,Math.PI*2);ctx.fill();
- ctx.fillStyle="#202020";ctx.fillRect(player.x-7,player.y-22,4,4);ctx.fillRect(player.x+4,player.y-22,4,4);
- ctx.fillStyle="white";ctx.font="16px sans-serif";ctx.fillText("ゆうしゃ",player.x-27,player.y+32);
+function drawMap(){
+$("map").innerHTML="";
+for(let i=0;i<5;i++){
+let d=document.createElement("div");
+d.className="tile"+(i<room?" done":"")+(i===room?" current":"");
+d.textContent=i<room?"✓":i===room?"📍":"❔";
+$("map").appendChild(d);
 }
-function startBattle(enemy){
- battle=true;target=enemy;
- currentWord=words[Math.floor(Math.random()*words.length)];
- document.getElementById("word").textContent=currentWord.kana;
- document.getElementById("battle").style.display="block";
- document.getElementById("message").textContent="正しく入力して攻撃しよう！";
- document.getElementById("answer").value="";
- document.getElementById("answer").focus();
+$("roomname").textContent="第"+(room+1)+"の部屋";
 }
-function normalize(s){return s.trim().toLowerCase().replace(/\s/g,"");}
+function move(dir){
+if(busy||$("choice").style.display==="block")return;
+if(dir===-1&&room===0){$("message").textContent="これ以上戻れない！";return}
+if(dir===1&&room>=5){return}
+room+=dir;
+if(room<0)room=0;
+drawMap();
+if(dir===1)startBattle();
+else $("message").textContent="前の部屋に戻った。";
+}
+function startBattle(){
+busy=true;
+$("explore").style.display="none";
+$("battle").style.display="block";
+let boss=room===4;
+let types=boss?
+{n:"迷宮の王",icon:"🐉",hp:35+lv*5}:
+[{n:"スライム",icon:"🟢",hp:10+lv*2},
+{n:"ゴブリン",icon:"👺",hp:13+lv*2},
+{n:"コウモリ",icon:"🦇",hp:12+lv*2}][Math.floor(Math.random()*3)];
+enemyName=types.n;enemyIcon=types.icon;
+enemyMax=types.hp;enemyHP=enemyMax;
+$("enemy").textContent=enemyIcon;
+$("enemyname").textContent=enemyName;
+newWord();
+updateEnemy();
+$("battlemsg").textContent="言葉を正しく入力して攻撃！";
+$("answer").value="";
+$("answer").focus();
+}
+function newWord(){
+enemyWord=words[Math.floor(Math.random()*words.length)];
+$("word").textContent=enemyWord.w;
+$("hint").textContent="入力例："+enemyWord.a.slice(0,2).join(" / ");
+$("answer").value="";
+}
+function updateEnemy(){
+$("ehp").textContent=enemyHP;
+$("enemybar").style.width=(enemyHP/enemyMax*100)+"%";
+}
 function attack(){
- if(!battle)return;
- const val=normalize(document.getElementById("answer").value);
- if(currentWord.answers.includes(val)||val===currentWord.kana){
-  document.getElementById("message").textContent="✨ 攻撃成功！スライムをたおした！";
-  coins+=10;level++;
-  enemies=enemies.filter(e=>e!==target);
-  if(enemies.length===0)enemies=[{x:100,y:100},{x:600,y:100},{x:350,y:350}];
-  updateInfo();battle=false;
-  setTimeout(()=>{document.getElementById("battle").style.display="none";draw()},700);
- }else{
-  document.getElementById("message").textContent="ちがうよ！もう一度！";
-  document.getElementById("answer").select();
- }
+if(!busy)return;
+let val=$("answer").value.trim().toLowerCase();
+if(!val)return;
+if(!enemyWord.a.includes(val)){
+$("battlemsg").textContent="ちがうよ！もう一度入力しよう！";
+$("answer").value="";
+$("answer").focus();return;
 }
-document.getElementById("attack").onclick=attack;
-document.getElementById("answer").addEventListener("keydown",e=>{
- if(e.key==="Enter"){e.preventDefault();attack()}
-});
-function move(){
- if(battle)return;
- let dx=0,dy=0;
- if(keys.ArrowLeft||keys.a)dx-=2.8;
- if(keys.ArrowRight||keys.d)dx+=2.8;
- if(keys.ArrowUp||keys.w)dy-=2.8;
- if(keys.ArrowDown||keys.s)dy+=2.8;
- player.x=Math.max(18,Math.min(682,player.x+dx));
- player.y=Math.max(18,Math.min(422,player.y+dy));
- for(const e of enemies){
-  if(Math.hypot(player.x-e.x,player.y-e.y)<37){startBattle(e);break}
- }
+enemyHP-=damage+bonus;
+if(enemyHP<0)enemyHP=0;
+updateEnemy();
+$("battlemsg").textContent="✨ 命中！ "+(damage+bonus)+"ダメージ！";
+if(enemyHP<=0){
+setTimeout(victory,500);
+}else{
+setTimeout(()=>{
+$("battlemsg").textContent="敵の反撃！HPが減った！";
+hp-=enemyName==="迷宮の王"?5:3;
+if(hp<=0){hp=0;update();end(false);return}
+update();newWord();$("answer").focus();
+},450);
 }
-function loop(){move();draw();requestAnimationFrame(loop)}
-document.addEventListener("keydown",e=>{
- if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();
- keys[e.key]=true;
+}
+$("answer").addEventListener("keydown",e=>{
+if(e.key==="Enter")attack();
 });
-document.addEventListener("keyup",e=>keys[e.key]=false);
-document.querySelectorAll("#pad button").forEach(btn=>{
- const dir=btn.dataset.dir;
- const map={up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight"};
- const key=map[dir];
- btn.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
- ["pointerup","pointerleave","pointercancel"].forEach(ev=>btn.addEventListener(ev,()=>keys[key]=false));
+function victory(){
+busy=false;kills++;xp+=10;
+$("battle").style.display="none";
+$("explore").style.display="block";
+$("message").textContent=enemyName+"を倒した！ EXP +10";
+update();
+if(room===4){end(true);return}
+if(xp>=lv*20){
+xp-=lv*20;lv++;$("choice").style.display="block";showCards();
+}else{
+drawMap();
+}
+}
+function showCards(){
+let options=[
+{name:"❤️ 体力アップ",desc:"最大HPと現在HPが5増える",fn:()=>hp=Math.min(30+lv*5,hp+5)},
+{name:"⚔️ 攻撃力アップ",desc:"攻撃ダメージが2増える",fn:()=>damage+=2},
+{name:"🛡️ 防御力アップ",desc:"敵から受けるダメージが1減る",fn:()=>bonus+=1}
+];
+$("cards").innerHTML="";
+options.forEach(c=>{
+let b=document.createElement("button");
+b.textContent=c.name+"： "+c.desc;
+b.onclick=()=>{
+c.fn();$("choice").style.display="none";
+update();drawMap();$("message").textContent=c.name+"を選んだ！";
+};
+$("cards").appendChild(b);
 });
-updateInfo();loop();
+}
+function end(win){
+busy=false;
+$("explore").style.display="none";
+$("battle").style.display="none";
+$("choice").style.display="none";
+$("gameover").style.display="block";
+$("endtitle").textContent=win?"🏆 ダンジョン制覇！":"💫 冒険終了";
+$("endtext").textContent=win?
+"迷宮の王を倒した！君は伝説の冒険者だ！":
+"よく頑張った！ "+kills+"体のモンスターを倒した！";
+}
+function restart(){
+room=0;hp=30;lv=1;xp=0;kills=0;bonus=0;damage=5;
+$("gameover").style.display="none";
+$("explore").style.display="block";
+$("message").textContent="新しい冒険が始まった！";
+update();drawMap();
+}
+update();drawMap();
 </script>
 </body>
 </html>
