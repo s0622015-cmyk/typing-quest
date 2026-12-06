@@ -1,0 +1,147 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KEYBOARD QUEST</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17202b;color:white;font-family:sans-serif;text-align:center}
+h1{color:#ffe477;margin:12px}
+#game{width:min(94vw,700px);height:auto;border:4px solid #e9d58b;border-radius:12px;background:#7fbd70;display:block;margin:auto}
+#info{margin:8px;font-size:17px}
+#battle{display:none;background:#26384c;padding:14px;margin:10px auto;width:min(94vw,700px);border-radius:12px}
+#word{font-size:30px;color:#ffe477;margin:10px}
+input{font-size:22px;padding:10px;width:75%;border-radius:8px;border:2px solid #ffe477}
+button{font-size:18px;padding:10px 16px;margin:5px;border:0;border-radius:9px;background:#ffe477}
+#pad{margin:10px auto}
+#pad button{width:58px;height:48px}
+small{color:#d7e5f5}
+</style>
+</head>
+<body>
+<h1>⚔️ KEYBOARD QUEST ⚔️</h1>
+<div id="info">⭐ レベル <span id="lv">1</span>　💰 コイン <span id="coin">0</span>　❤️ HP <span id="hp">3</span></div>
+<canvas id="game" width="700" height="440"></canvas>
+<div id="battle">
+  <div>スライムがあらわれた！</div>
+  <div id="word"></div>
+  <small>ローマ字でも、ひらがなでも入力できるよ！</small><br><br>
+  <input id="answer" autocomplete="off" placeholder="ここに入力！">
+  <button id="attack">攻撃！</button>
+  <div id="message"></div>
+</div>
+<div id="pad">
+  <button data-dir="up">▲</button><br>
+  <button data-dir="left">◀</button>
+  <button data-dir="down">▼</button>
+  <button data-dir="right">▶</button>
+</div>
+<p><small>矢印キー / WASD / 十字キーで移動　敵に近づくとバトル！</small></p>
+<script>
+const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+const player={x:350,y:220};
+let enemies=[{x:150,y:120},{x:540,y:120},{x:520,y:340},{x:180,y:340}];
+let keys={},battle=false,target=null,level=1,coins=0,hp=3;
+const words=[
+ {kana:"りんご",answers:["ringo","rinngo"]},
+ {kana:"ねこ",answers:["neko"]},
+ {kana:"しゃしん",answers:["shashin","syasin","syashin","shasin"]},
+ {kana:"ちゃ",answers:["cha","tya"]},
+ {kana:"みず",answers:["mizu"]},
+ {kana:"やま",answers:["yama"]},
+ {kana:"あお",answers:["ao"]},
+ {kana:"きょう",answers:["kyou","kyo","きょう"]}
+];
+let currentWord=words[0];
+function updateInfo(){
+ document.getElementById("lv").textContent=level;
+ document.getElementById("coin").textContent=coins;
+ document.getElementById("hp").textContent=hp;
+}
+function draw(){
+ ctx.clearRect(0,0,700,440);
+ ctx.fillStyle="#83c879";ctx.fillRect(0,0,700,440);
+ ctx.fillStyle="#b5dc91";
+ for(let x=20;x<700;x+=50)for(let y=20;y<440;y+=50){
+  ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill();
+ }
+ // 道
+ ctx.fillStyle="#d9c28b";ctx.fillRect(0,195,700,50);ctx.fillRect(325,0,50,440);
+ // 木
+ for(const [x,y] of [[70,70],[620,70],[70,370],[630,370],[270,80],[450,350]]){
+  ctx.fillStyle="#70452c";ctx.fillRect(x-5,y,10,24);
+  ctx.fillStyle="#247b3c";ctx.beginPath();ctx.arc(x,y,22,0,Math.PI*2);ctx.fill();
+ }
+ // 敵
+ enemies.forEach(e=>{
+  ctx.fillStyle="#5c4edb";ctx.beginPath();ctx.arc(e.x,e.y,19,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="white";ctx.fillRect(e.x-9,e.y-5,5,6);ctx.fillRect(e.x+5,e.y-5,5,6);
+  ctx.fillStyle="#222";ctx.fillRect(e.x-7,e.y-4,3,4);ctx.fillRect(e.x+7,e.y-4,3,4);
+ });
+ // プレイヤー
+ ctx.fillStyle="#2657d8";ctx.fillRect(player.x-13,player.y-15,26,30);
+ ctx.fillStyle="#ffd4a6";ctx.beginPath();ctx.arc(player.x,player.y-19,11,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle="#202020";ctx.fillRect(player.x-7,player.y-22,4,4);ctx.fillRect(player.x+4,player.y-22,4,4);
+ ctx.fillStyle="white";ctx.font="16px sans-serif";ctx.fillText("ゆうしゃ",player.x-27,player.y+32);
+}
+function startBattle(enemy){
+ battle=true;target=enemy;
+ currentWord=words[Math.floor(Math.random()*words.length)];
+ document.getElementById("word").textContent=currentWord.kana;
+ document.getElementById("battle").style.display="block";
+ document.getElementById("message").textContent="正しく入力して攻撃しよう！";
+ document.getElementById("answer").value="";
+ document.getElementById("answer").focus();
+}
+function normalize(s){return s.trim().toLowerCase().replace(/\s/g,"");}
+function attack(){
+ if(!battle)return;
+ const val=normalize(document.getElementById("answer").value);
+ if(currentWord.answers.includes(val)||val===currentWord.kana){
+  document.getElementById("message").textContent="✨ 攻撃成功！スライムをたおした！";
+  coins+=10;level++;
+  enemies=enemies.filter(e=>e!==target);
+  if(enemies.length===0)enemies=[{x:100,y:100},{x:600,y:100},{x:350,y:350}];
+  updateInfo();battle=false;
+  setTimeout(()=>{document.getElementById("battle").style.display="none";draw()},700);
+ }else{
+  document.getElementById("message").textContent="ちがうよ！もう一度！";
+  document.getElementById("answer").select();
+ }
+}
+document.getElementById("attack").onclick=attack;
+document.getElementById("answer").addEventListener("keydown",e=>{
+ if(e.key==="Enter"){e.preventDefault();attack()}
+});
+function move(){
+ if(battle)return;
+ let dx=0,dy=0;
+ if(keys.ArrowLeft||keys.a)dx-=2.8;
+ if(keys.ArrowRight||keys.d)dx+=2.8;
+ if(keys.ArrowUp||keys.w)dy-=2.8;
+ if(keys.ArrowDown||keys.s)dy+=2.8;
+ player.x=Math.max(18,Math.min(682,player.x+dx));
+ player.y=Math.max(18,Math.min(422,player.y+dy));
+ for(const e of enemies){
+  if(Math.hypot(player.x-e.x,player.y-e.y)<37){startBattle(e);break}
+ }
+}
+function loop(){move();draw();requestAnimationFrame(loop)}
+document.addEventListener("keydown",e=>{
+ if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();
+ keys[e.key]=true;
+});
+document.addEventListener("keyup",e=>keys[e.key]=false);
+document.querySelectorAll("#pad button").forEach(btn=>{
+ const dir=btn.dataset.dir;
+ const map={up:"ArrowUp",down:"ArrowDown",left:"ArrowLeft",right:"ArrowRight"};
+ const key=map[dir];
+ btn.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>btn.addEventListener(ev,()=>keys[key]=false));
+});
+updateInfo();loop();
+</script>
+</body>
+</html>
