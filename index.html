@@ -3,6 +3,196 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>タイピング・トラベラーズ QUEST</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17251c;color:white;font-family:system-ui,sans-serif;text-align:center}
+h2{margin:10px}
+#info{padding:8px;background:#263c2d}
+canvas{display:block;margin:auto;background:#80b95d;width:min(96vw,900px);height:auto;border:4px solid #d6c28a}
+#battle{display:none;background:#263c2d;border:3px solid #e5d28e;padding:14px;margin:10px auto;max-width:600px}
+input{font-size:20px;padding:9px;width:75%;max-width:360px}
+button{font-size:18px;padding:9px;margin:5px}
+#message{min-height:28px}
+</style>
+</head>
+<body>
+<h2>⚔️ タイピング・トラベラーズ QUEST</h2>
+<div id="info">❤️ HP <span id="hp">100</span>　⭐ LV <span id="lv">1</span>　EXP <span id="exp">0</span>　🪙 <span id="gold">0</span></div>
+<canvas id="game" width="900" height="560"></canvas>
+<div id="message">矢印キーまたはWASDで冒険しよう！</div>
+<div id="battle">
+<h2 id="enemyName"></h2>
+<div id="enemyHp"></div>
+<p id="prompt"></p>
+<p id="target" style="font-size:25px;color:#ffe68a"></p>
+<input id="answer" autocomplete="off" placeholder="ここに入力！">
+<button id="submit">決定！</button>
+<p id="battleMsg"></p>
+</div>
+<p>移動：矢印キー / WASD　　冒険の世界を探索しよう！</p>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+const world={w:2400,h:1800};
+const player={x:450,y:280,size:22,speed:3};
+let hp=100,maxHp=100,lv=1,exp=0,gold=0;
+let keys={},battle=false,current=null,phase=0;
+let last=0;
+const monsters=[
+ {name:"スライム",romaji:["suraimu","suraimu"],hp:25,x:700,y:350,exp:10,gold:5,color:"#46d9e6",skill:"こうげき",skillRoma:["kougeki","kougeki"]},
+ {name:"ゴブリン",romaji:["goburin"],hp:45,x:1100,y:600,exp:20,gold:10,color:"#7ac45c",skill:"ファイア",skillRoma:["fai a","faia","fire"]},
+ {name:"ドラゴン",romaji:["doragon"],hp:100,x:1900,y:1300,exp:60,gold:30,color:"#e85b42",skill:"サンダー",skillRoma:["sanda","thunder"]}
+];
+function draw(){
+ ctx.clearRect(0,0,900,560);
+ const ox=player.x-450,oy=player.y-280;
+ // 地面
+ for(let y=0;y<560;y+=40){
+  for(let x=0;x<900;x+=40){
+   let wx=x+ox,wy=y+oy;
+   let zone=wx<700?"#83bd60":wx<1450?"#4c9a58":wx<1900?"#d8bc70":"#dce7ed";
+   ctx.fillStyle=zone;
+   ctx.fillRect(x,y,40,40);
+   if(zone==="#4c9a58"&&((Math.floor(wx/40)*13+Math.floor(wy/40)*7)%5===0)){
+    ctx.fillStyle="#28633b";ctx.beginPath();ctx.arc(x+20,y+20,12,0,Math.PI*2);ctx.fill();
+   }
+   if(zone==="#d8bc70"&&((Math.floor(wx/40)*3+Math.floor(wy/40)*11)%9===0)){
+    ctx.fillStyle="#b3944c";ctx.fillRect(x+5,y+7,4,4);
+   }
+  }
+ }
+ // 道
+ ctx.fillStyle="#c9b17a";
+ ctx.fillRect(0,260-oy,world.w,45);
+ // 敵
+ monsters.forEach(m=>{
+  if(m.hp<=0)return;
+  let x=m.x-ox,y=m.y-oy;
+  if(x<-50||x>950||y<-50||y>610)return;
+  ctx.fillStyle=m.color;
+  ctx.beginPath();ctx.arc(x,y,22,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="white";ctx.font="14px sans-serif";ctx.textAlign="center";
+  ctx.fillText(m.name,x,y-30);
+ });
+ // プレイヤー
+ ctx.fillStyle="#2876e8";ctx.fillRect(450-12,280-12,24,24);
+ ctx.fillStyle="white";ctx.font="14px sans-serif";ctx.textAlign="center";
+ ctx.fillText("YOU",450,260);
+ ctx.textAlign="left";
+ // エリア名
+ let area=player.x<700?"草原":player.x<1450?"深い森":player.x<1900?"砂漠":"雪山";
+ ctx.fillStyle="#17251c";ctx.fillRect(10,10,130,30);
+ ctx.fillStyle="white";ctx.fillText("エリア："+area,18,30);
+}
+function updateStats(){
+ $("hp").textContent=hp;
+ $("lv").textContent=lv;
+ $("exp").textContent=exp;
+ $("gold").textContent=gold;
+}
+function startBattle(m){
+ battle=true;current=m;phase=0;
+ $("battle").style.display="block";
+ $("answer").value="";
+ $("battleMsg").textContent="敵をタイピングでロックオン！";
+ showPhase();
+}
+function showPhase(){
+ $("enemyName").textContent="⚔️ "+current.name;
+ $("enemyHp").textContent="敵HP："+current.hp;
+ if(phase===0){
+  $("prompt").textContent="① 敵の名前をタイピング！";
+  $("target").textContent=current.name;
+ }else{
+  $("prompt").textContent="② 技をタイピングして攻撃！";
+  $("target").textContent=current.skill;
+ }
+ $("answer").value="";
+ $("answer").focus();
+}
+function normalize(s){return s.trim().toLowerCase().replace(/\s/g,"");}
+function checkAnswer(){
+ if(!battle)return;
+ let a=normalize($("answer").value);
+ if(!a)return;
+ let names=[current.name,...current.romaji];
+ let skills=[current.skill,...current.skillRoma];
+ if(phase===0){
+  if(names.some(v=>normalize(v)===a)){
+   phase=1;
+   $("battleMsg").textContent="ロックオン成功！技を入力しよう！";
+   showPhase();
+  }else{
+   $("battleMsg").textContent="ちがうよ！もう一度！";
+  }
+ }else{
+  if(skills.some(v=>normalize(v)===a)){
+   let damage=20+lv*5;
+   current.hp-=damage;
+   $("battleMsg").textContent="大成功！ "+damage+" ダメージ！";
+   $("enemyHp").textContent="敵HP："+Math.max(0,current.hp);
+   if(current.hp<=0){
+    $("battleMsg").textContent="勝利！ EXPとコインを獲得！";
+    exp+=current.exp;gold+=current.gold;
+    if(exp>=lv*30){exp-=lv*30;lv++;maxHp+=10;hp=maxHp;$("battleMsg").textContent+=" レベルアップ！";}
+    updateStats();
+    setTimeout(endBattle,1100);
+   }else{
+    phase=0;
+    setTimeout(()=>{if(battle){$("battleMsg").textContent="次の攻撃だ！";showPhase();}},800);
+   }
+  }else{
+   $("battleMsg").textContent="技がちがうよ！もう一度！";
+  }
+ }
+ $("answer").value="";
+}
+function endBattle(){
+ battle=false;current=null;
+ $("battle").style.display="none";
+ $("message").textContent="勝利！冒険を続けよう！";
+}
+$("submit").onclick=checkAnswer;
+$("answer").addEventListener("keydown",e=>{if(e.key==="Enter")checkAnswer();});
+window.addEventListener("keydown",e=>{
+ if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();
+ keys[e.key.toLowerCase()]=true;
+});
+window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+function update(dt){
+ if(!battle){
+  let s=player.speed*dt/16;
+  let dx=0,dy=0;
+  if(keys.arrowup||keys.w)dy-=s;
+  if(keys.arrowdown||keys.s)dy+=s;
+  if(keys.arrowleft||keys.a)dx-=s;
+  if(keys.arrowright||keys.d)dx+=s;
+  if(dx&&dy){dx*=.707;dy*=.707;}
+  player.x=Math.max(15,Math.min(world.w-15,player.x+dx));
+  player.y=Math.max(15,Math.min(world.h-15,player.y+dy));
+  for(let m of monsters){
+   if(m.hp>0&&Math.hypot(player.x-m.x,player.y-m.y)<45){startBattle(m);break;}
+  }
+ }
+}
+function loop(t){
+ let dt=Math.min(t-last,40)||16;last=t;
+ update(dt);draw();
+ requestAnimationFrame(loop);
+}
+updateStats();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>タイピング・ダンジョン</title>
 <style>
